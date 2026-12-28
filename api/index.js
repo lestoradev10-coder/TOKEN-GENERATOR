@@ -70,19 +70,32 @@ export default async function handler(req, res) {
         ORDER BY token_no LIMIT 20`;
       return out(200, { rows });
     }
+    if (a === 'attend' && req.method === 'POST') {
+      const id = Number(body.id);
+      if (!Number.isInteger(id) || ![true, false, null].includes(body.attended)) return out(400, { error: 'Invalid attendance change' });
+      const [t] = await sql`UPDATE tokens SET attended = ${body.attended} WHERE id = ${id} RETURNING id`;
+      return t ? out(200, {}) : out(404, { error: 'Token not found' });
+    }
     if (a === 'list') {
       const day = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null;
       const from = day(req.query.date || req.query.from), to = day(req.query.date || req.query.to);
       const q = String(req.query.q || '');
-      const rows = await sql`SELECT id, token_no, name, mobile, place, created_by,
+      const status = ['yes', 'no', 'none'].includes(req.query.status) ? req.query.status : '';
+      const rows = await sql`SELECT id, token_no, name, mobile, place, created_by, attended,
           to_char(token_date,'DD-MM-YYYY') AS date,
           to_char(created_at AT TIME ZONE 'Asia/Kolkata','HH12:MI AM') AS time
         FROM tokens WHERE (${from}::date IS NULL OR token_date >= ${from}::date)
           AND (${to}::date IS NULL OR token_date <= ${to}::date)
           AND (${q} = '' OR strpos(lower(name||' '||mobile||' '||place), lower(${q})) > 0)
+          AND (${status} = '' OR ${status} = CASE WHEN attended THEN 'yes' WHEN NOT attended THEN 'no' ELSE 'none' END)
         ORDER BY id DESC LIMIT 1000`;
-      const [{ total }] = await sql`SELECT count(*)::int AS total FROM tokens`;
-      return out(200, { rows, total });
+      // Counts cover the dates and search, whatever the status filter shows
+      const [counts] = await sql`SELECT count(*)::int AS total, count(*) FILTER (WHERE attended)::int AS attended,
+          count(*) FILTER (WHERE NOT attended)::int AS missed
+        FROM tokens WHERE (${from}::date IS NULL OR token_date >= ${from}::date)
+          AND (${to}::date IS NULL OR token_date <= ${to}::date)
+          AND (${q} = '' OR strpos(lower(name||' '||mobile||' '||place), lower(${q})) > 0)`;
+      return out(200, { rows, total: counts.total, attended: counts.attended, missed: counts.missed });
     }
     return out(404, { error: 'Unknown request' });
   } catch (e) {

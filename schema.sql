@@ -23,3 +23,4 @@ INSERT INTO users(username,password_hash,role) VALUES
 ON CONFLICT (username) DO NOTHING;
 
 ALTER TABLE tokens ADD COLUMN IF NOT EXISTS gender text;
+ALTER TABLE tokens ADD COLUMN IF NOT EXISTS attended boolean;

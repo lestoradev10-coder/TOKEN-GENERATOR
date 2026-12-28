@@ -12,13 +12,17 @@ async function init() {
   return u;
 }
 async function logout() { await api('logout'); location.href = '/'; }
-function table(el, rows) {
+function table(el, rows, onAttend) {
   el.innerHTML = rows.length ? `<div class="table-responsive"><table class="table align-middle mb-0">
-  <thead><tr><th>No</th><th>Name / place</th><th>Mobile</th><th>Date and time</th><th></th></tr></thead><tbody>${rows.map((t, i) =>
+  <thead><tr><th>No</th><th>Name / place</th><th>Mobile</th><th>Date and time</th><th>Attendance</th><th></th></tr></thead><tbody>${rows.map((t, i) =>
     `<tr><td class="no">${t.token_no}</td><td>${esc(t.name)}<br><small>${esc(t.place)}</small></td><td>${esc(t.mobile)}</td>
-    <td>${t.date} ${t.time}</td><td><button class="btn btn-sm btn-go" data-i="${i}">Print</button></td></tr>`).join('')}</tbody></table></div>`
+    <td>${t.date} ${t.time}</td>
+    <td><div class="marks">${t.attended === true || t.attended === false
+      ? `<button type="button" class="att done ${t.attended ? 'yes' : 'no-show'}" data-att="${i}" title="Tap to change">${t.attended ? 'Attended' : 'Not attended'}</button>`
+      : `<button type="button" class="att" data-att="${i}" data-v="true" aria-label="Attended" title="Attended">✓</button><button type="button" class="att" data-att="${i}" data-v="false" aria-label="Not attended" title="Not attended">✕</button>`}</div></td><td><button class="btn btn-sm btn-go" data-i="${i}">Print</button></td></tr>`).join('')}</tbody></table></div>`
     : '<p class="mb-0">No tokens found. New tokens appear here.</p>';
   el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => printToken(rows[b.dataset.i]));
+  el.querySelectorAll('[data-att]').forEach(b => b.onclick = () => { b.disabled = true; const t = rows[b.dataset.att]; onAttend(t, b.dataset.v ? b.dataset.v === 'true' : null); });
 }
 const loadImg = src => new Promise(done => { const i = new Image(); i.onload = () => done(i); i.onerror = () => done(null); i.src = src; });
 
@@ -82,9 +86,35 @@ async function browserPrint(c) {
   window.print();
 }
 
+// iPhone / iPad: the Share menu passes the slip image to a print app such as PrintConnect
+const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+async function shareOnIOS(c, t) {
+  const blob = await new Promise(done => c.toBlob(done, 'image/png'));
+  const file = new File([blob], `token-${t.token_no}.png`, { type: 'image/png' });
+  if (!navigator.canShare || !navigator.canShare({ files: [file] })) return browserPrint(c);
+  document.querySelector('.tap-print')?.remove();
+  const share = async () => {
+    try { await navigator.share({ files: [file] }); document.querySelector('.tap-print')?.remove(); }
+    catch (e) { if (e.name === 'NotAllowedError') tapButton(); }
+  };
+  // Safari only opens the Share menu straight after a tap, so ask for a fresh one when needed
+  const tapButton = () => {
+    document.querySelector('.tap-print')?.remove();
+    const b = document.createElement('button');
+    b.className = 'btn btn-go tap-print';
+    b.textContent = `Tap to print token ${t.token_no}`;
+    b.onclick = share;
+    document.body.append(b);
+  };
+  if (navigator.userActivation && !navigator.userActivation.isActive) return tapButton();
+  await share();
+}
+
 // Prints straight away, without a preview
 async function printToken(t) {
   const c = await drawToken(t);
+  if (isIOS()) return shareOnIOS(c, t);
   if (!/Android/i.test(navigator.userAgent)) return browserPrint(c);
   const url = await intentUrl(c);
   const send = () => { location.href = url; };

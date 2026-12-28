@@ -6,8 +6,10 @@
 <header class="bar"><img src="logo.png" alt="Al Ahdal"></header>
 <main class="container py-4"><h1 class="title">Token details</h1>
 <div class="row g-3 mb-3">
-<div class="col-6"><div class="panel stat"><b id="shown">0</b>Tokens shown</div></div>
-<div class="col-6"><div class="panel stat"><b id="total">0</b>Tokens all time</div></div></div>
+<div class="col-6 col-md-3"><div class="panel stat"><b id="total">0</b>Total tokens</div></div>
+<div class="col-6 col-md-3"><div class="panel stat came"><b id="came">0</b>Attended</div></div>
+<div class="col-6 col-md-3"><div class="panel stat missed"><b id="missed">0</b>Not attended</div></div>
+<div class="col-6 col-md-3"><div class="panel stat"><b id="unmarked">0</b>Not marked</div></div></div>
 <p>Please select a date range to view token details.</p>
 <div class="panel">
 <div class="row g-2 mb-3 align-items-end">
@@ -16,6 +18,7 @@
 <div class="col-md-4"><input id="q" class="form-control" placeholder="Search name, mobile or place" aria-label="Search"></div>
 <div class="col-6 col-md-2"><button id="all" class="btn btn-outline-secondary w-100">All dates</button></div>
 <div class="col-6 col-md-2"><div class="d-flex gap-2"><button id="xls" class="btn btn-go w-100">Excel</button><button id="pdf" class="btn btn-go w-100">PDF</button></div></div></div>
+<div class="row g-2 mb-3"><div class="col-md-4"><label for="status">Status</label><select id="status" class="form-select"><option value="">All</option><option value="yes">Attended</option><option value="no">Not attended</option><option value="none">Not marked</option></select></div></div>
 <h2 class="h5">Tokens for the selected dates</h2>
 <div id="msg" class="text-danger" role="alert"></div><div id="list"></div></div></main>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -23,13 +26,15 @@
 <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@5.0.2/dist/jspdf.plugin.autotable.min.js"></script>
 <script src="common.js"></script><script>
 let rows=[],n=0;from.value=to.value=today();
-async function load(){const id=++n;try{const r=await api(`list&from=${from.value}&to=${to.value}&q=${encodeURIComponent(q.value)}`);if(id!==n)return;rows=r.rows;shown.textContent=rows.length;total.textContent=r.total;table(list,rows);msg.textContent=''}catch(x){msg.textContent=x.message}}
-from.onchange=to.onchange=q.oninput=load;all.onclick=()=>{from.value=to.value='';load()};
-const head=['Token No','Date','Time','Name','Mobile','Place'];
-const body=()=>rows.map(r=>[r.token_no,r.date,r.time,r.name,r.mobile,r.place]);
+const statusBox=document.getElementById('status');
+async function load(){const id=++n;try{const r=await api(`list&from=${from.value}&to=${to.value}&status=${statusBox.value}&q=${encodeURIComponent(q.value)}`);if(id!==n)return;rows=r.rows;total.textContent=r.total;came.textContent=r.attended;missed.textContent=r.missed;unmarked.textContent=r.total-r.attended-r.missed;table(list,rows,mark);msg.textContent=''}catch(x){msg.textContent=x.message}}
+async function mark(t,value){try{await api('attend',{id:t.id,attended:value});await load()}catch(x){table(list,rows,mark);msg.textContent=x.message}}
+from.onchange=to.onchange=q.oninput=statusBox.onchange=load;all.onclick=()=>{from.value=to.value='';load()};
+const head=['Token No','Date','Time','Name','Mobile','Place','Attendance'];
+const body=()=>rows.map(r=>[r.token_no,r.date,r.time,r.name,r.mobile,r.place,r.attended===true?'Attended':r.attended===false?'Not attended':'Not marked']);
 const file=()=>'tokens-'+(from.value||'start')+'-to-'+(to.value||today());
 const ready=()=>{msg.textContent=rows.length?'':'No tokens to download for these dates.';return rows.length};
-xls.onclick=()=>{if(!ready())return;const ws=XLSX.utils.aoa_to_sheet([head,...body()]);ws['!cols']=[9,12,10,28,15,24].map(wch=>({wch}));
+xls.onclick=()=>{if(!ready())return;const ws=XLSX.utils.aoa_to_sheet([head,...body()]);ws['!cols']=[9,12,10,28,15,24,14].map(wch=>({wch}));
 const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Tokens');XLSX.writeFile(wb,file()+'.xlsx')};
 pdf.onclick=()=>{if(!ready())return;const d=new jspdf.jsPDF();d.text('Al Ahdal token details',14,15);
 autoTable(d,{startY:21,head:[head],body:body(),styles:{fontSize:9},headStyles:{fillColor:[0,0,0],textColor:[245,196,0]}});d.save(file()+'.pdf')};
