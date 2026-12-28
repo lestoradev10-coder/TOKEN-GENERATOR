@@ -54,8 +54,8 @@ async function drawToken(t) {
   y += 8; image(foot, 512);
   text('+91 9447933303, +91 9207933303', 30, true);
   const out = document.createElement('canvas');
-  // 15 mm below the last line (8 dots per mm), ending in a short mark so the app keeps the blank space
-  g.fillRect(W / 2 - 40, y + 120, 80, 2);
+  // 15 mm below the last line (8 dots per mm), ending in a tiny dot so the app keeps the blank space
+  g.fillRect(W / 2 - 1, y + 120, 2, 2);
   out.width = W; out.height = y + 122;
   out.getContext('2d').drawImage(c, 0, 0);
   return out;
